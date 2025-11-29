@@ -4,9 +4,26 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:BetterBrowser.app"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         mc:Ignorable="d"
         Title="MainWindow" Height="450" Width="800">
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
+        <DockPanel Grid.Row="0" Margin="4">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
+                <Button x:Name="BackButton" Content="◀" Width="36" Margin="0,0,4,0" Click="BackButton_Click" />
+                <Button x:Name="ForwardButton" Content="▶" Width="36" Margin="0,0,4,0" Click="ForwardButton_Click" />
+                <Button x:Name="RefreshButton" Content="⟳" Width="36" Margin="0,0,8,0" Click="RefreshButton_Click" />
+            </StackPanel>
+
+            <TextBox x:Name="AddressBar" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,4,0" KeyDown="AddressBar_KeyDown" Width="600" />
+            <Button x:Name="GoButton" Content="Go" Width="48" Click="GoButton_Click" />
+        </DockPanel>
+
+        <wv2:WebView2 x:Name="webView" Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Source="https://www.bing.com" />
     </Grid>
 </Window>
