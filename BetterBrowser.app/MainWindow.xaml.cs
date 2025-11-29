@@ -1,6 +1,10 @@
-﻿using System.Windows;
+﻿using System;
+using System.ComponentModel;
+using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Input;
 using Microsoft.Web.WebView2.Core;
+using BetterBrowser.app.ViewModels;
 
 namespace BetterBrowser.app
 {
@@ -9,9 +13,16 @@ namespace BetterBrowser.app
     /// </summary>
     public partial class MainWindow : Window
     {
+        private readonly MainViewModel _vm;
+        private TabViewModel? _currentTabSubscription;
+
         public MainWindow()
         {
             InitializeComponent();
+            _vm = new MainViewModel();
+            DataContext = _vm;
+            _vm.PropertyChanged += Vm_PropertyChanged;
+
             _ = InitializeAsync();
         }
 
@@ -23,6 +34,13 @@ namespace BetterBrowser.app
                 {
                     await webView.EnsureCoreWebView2Async();
                     webView.NavigationCompleted += WebView_NavigationCompleted;
+
+                    if (_vm.SelectedTab != null)
+                    {
+                        webView.Source = new Uri(_vm.SelectedTab.Address);
+                        SubscribeToSelectedTab(_vm.SelectedTab);
+                    }
+
                     AddressBar.Text = webView.Source?.ToString() ?? string.Empty;
                     UpdateNavButtons();
                 }
@@ -33,45 +51,79 @@ namespace BetterBrowser.app
             }
         }
 
+        private void Vm_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.SelectedTab))
+            {
+                var sel = _vm.SelectedTab;
+                SubscribeToSelectedTab(sel);
+                if (sel != null && webView?.CoreWebView2 != null)
+                {
+                    try
+                    {
+                        webView.CoreWebView2.Navigate(sel.Address);
+                    }
+                    catch
+                    {
+                        // fallback
+                        webView.Source = new Uri(sel.Address);
+                    }
+                }
+            }
+        }
+
+        private void SubscribeToSelectedTab(TabViewModel? tab)
+        {
+            if (_currentTabSubscription != null)
+            {
+                _currentTabSubscription.PropertyChanged -= SelectedTab_PropertyChanged;
+            }
+
+            _currentTabSubscription = tab;
+
+            if (_currentTabSubscription != null)
+            {
+                _currentTabSubscription.PropertyChanged += SelectedTab_PropertyChanged;
+            }
+        }
+
+        private void SelectedTab_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(TabViewModel.Address))
+            {
+                var tab = sender as TabViewModel;
+                if (tab != null && webView?.CoreWebView2 != null)
+                {
+                    try
+                    {
+                        webView.CoreWebView2.Navigate(tab.Address);
+                    }
+                    catch
+                    {
+                        webView.Source = new Uri(tab.Address);
+                    }
+                }
+            }
+        }
+
         private void WebView_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
         {
             Dispatcher.Invoke(() =>
             {
                 AddressBar.Text = webView.CoreWebView2?.Source ?? webView.Source?.ToString() ?? string.Empty;
+                if (_vm.SelectedTab != null)
+                {
+                    _vm.SelectedTab.Address = AddressBar.Text;
+                }
+
                 UpdateNavButtons();
             });
         }
 
         private void UpdateNavButtons()
         {
-            BackButton.IsEnabled = webView?.CoreWebView2?.CanGoBack ?? false;
-            ForwardButton.IsEnabled = webView?.CoreWebView2?.CanGoForward ?? false;
-        }
-
-        private void BackButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (webView?.CoreWebView2 != null && webView.CoreWebView2.CanGoBack)
-            {
-                webView.CoreWebView2.GoBack();
-            }
-        }
-
-        private void ForwardButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (webView?.CoreWebView2 != null && webView.CoreWebView2.CanGoForward)
-            {
-                webView.CoreWebView2.GoForward();
-            }
-        }
-
-        private void RefreshButton_Click(object sender, RoutedEventArgs e)
-        {
-            webView?.CoreWebView2?.Reload();
-        }
-
-        private void GoButton_Click(object sender, RoutedEventArgs e)
-        {
-            NavigateTo(AddressBar.Text);
+            _vm.CanGoBack = webView?.CoreWebView2?.CanGoBack ?? false;
+            _vm.CanGoForward = webView?.CoreWebView2?.CanGoForward ?? false;
         }
 
         private void AddressBar_KeyDown(object sender, KeyEventArgs e)
@@ -87,21 +139,21 @@ namespace BetterBrowser.app
             if (string.IsNullOrWhiteSpace(text))
                 return;
 
-            var uri = text;
-            if (!uri.Contains("://"))
+            var uriStr = text;
+            if (!uriStr.Contains("://"))
             {
-                uri = "https://" + uri;
+                uriStr = "https://" + uriStr;
             }
 
             try
             {
-                webView?.CoreWebView2?.Navigate(uri);
+                webView?.CoreWebView2?.Navigate(uriStr);
             }
             catch
             {
                 try
                 {
-                    webView?.NavigateToString(uri);
+                    webView?.NavigateToString(uriStr);
                 }
                 catch (Exception ex)
                 {
